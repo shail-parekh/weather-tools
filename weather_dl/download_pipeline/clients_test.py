@@ -86,23 +86,6 @@ class CdsClientStaleUrlRetryTest(unittest.TestCase):
                 )
         self.assertEqual(mock_cds.fetch.call_count, 2)
 
-    @mock.patch('weather_dl.download_pipeline.clients.CDSClientExtended')
-    def test_raises_runtime_error_without_nocache_retry_for_other_datasets(self, mock_cds_cls):
-        mock_cds = mock_cds_cls.return_value
-        mock_cds.fetch.return_value = {'href': 'https://cache/dead.grb2', 'size': 10}
-        mock_cds.download.side_effect = StaleDownloadUrlError('HTTP 403')
-
-        selection = {'date': ['2026-11-18']}
-        with self.assertRaises(RuntimeError):
-            with self.manifest.transact('test.cfg', 'reanalysis-era5-complete', selection, '/tmp/out.grb2', 'u'):
-                self.client.retrieve(
-                    'reanalysis-era5-complete',
-                    selection,
-                    '/tmp/out.grb2',
-                    self.manifest,
-                )
-        self.assertEqual(mock_cds.fetch.call_count, 1)
-
     @mock.patch('weather_dl.download_pipeline.clients.download_with_aria2')
     @mock.patch('weather_dl.download_pipeline.clients.cds_api.Client')
     def test_split_cds_download_does_not_retry_stale_url(self, mock_api_cls, mock_aria2):

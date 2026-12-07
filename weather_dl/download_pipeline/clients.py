@@ -35,15 +35,6 @@ from .config import Config, optimize_selection_partition
 from .manifest import Manifest, Stage
 from .util import StaleDownloadUrlError, download_with_aria2, retry_with_exponential_backoff
 
-# CDS caches results per request, and a cached download URL can expire (HTTP 403/404).
-# Re-sending the same request (including a fixed `nocache`, as set by `no_cache=true` in
-# parsers.py) returns the same expired URL, so the retry uses a new random `nocache`, which
-# was verified to return a fresh URL for the datasets below. Other datasets skip this retry.
-_CDS_NOCACHE_DATASETS = frozenset({
-    'reanalysis-era5-single-levels',
-    'reanalysis-era5-pressure-levels',
-})
-
 warnings.simplefilter(
     "ignore", category=urllib3.connectionpool.InsecureRequestWarning)
 
@@ -170,10 +161,8 @@ class CdsClient(Client):
             try:
                 _fetch_and_download(selection_)
             except StaleDownloadUrlError as err:
-                # When giving up here, raise RuntimeError: Fetcher retries it with exponential
-                # backoff (re-submitting the request), but does not retry StaleDownloadUrlError.
-                if dataset not in _CDS_NOCACHE_DATASETS:
-                    raise RuntimeError(f'Stale CDS download URL for {dataset!r}.') from err
+                # Re-sending the same request (including fixed `nocache='123'` from
+                # `no_cache=true` in parsers.py) returns the same expired cached URL.
                 nocache_token = str(random.randint(100000, 999999))
                 alt_selection = {**selection_, 'nocache': nocache_token}
                 self.logger.warning(
@@ -185,6 +174,8 @@ class CdsClient(Client):
                 try:
                     _fetch_and_download(alt_selection)
                 except StaleDownloadUrlError as retry_err:
+                    # Raise RuntimeError so Fetcher retries with exponential backoff
+                    # (StaleDownloadUrlError itself is not retried).
                     raise RuntimeError(
                         f'Stale CDS download URL persisted for {dataset!r} after nocache retry.'
                     ) from retry_err

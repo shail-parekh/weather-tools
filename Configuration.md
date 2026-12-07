@@ -325,7 +325,7 @@ To download fresh data and bypass the CDS server-side request cache (see [CDS ca
 * `no_cache`: (optional) Accepts `true` or `false`. When set to `true`, `weather-dl` automatically includes the `nocache` parameter in the CDS request payload to force downloading fresh data instead of retrieving cached data.
 
 **Expired CDS download URLs**:
-For `reanalysis-era5-single-levels` and `reanalysis-era5-pressure-levels`, if a CDS download URL returns HTTP 403 or 404 (for example, an expired cached result), `weather-dl` automatically retries the request once with a new random `nocache` value to get a fresh download URL, regardless of the `no_cache` setting. If that retry also fails, the request is retried with exponential backoff.
+If a CDS download URL returns HTTP 403 or 404 (for example, an expired cached result), `weather-dl` automatically retries the request once with a new random 6-digit `nocache` value to get a fresh download URL, regardless of the `no_cache` setting. If that retry also returns HTTP 403 or 404, the request is retried with exponential backoff.
 
 ### MARS
 
