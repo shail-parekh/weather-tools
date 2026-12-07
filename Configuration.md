@@ -323,9 +323,7 @@ for what kind of requests one can make.
 **Bypassing CDS Cache (`no_cache`)**:
 To download fresh data and bypass the CDS server-side request cache (see [CDS cache issue discussion](https://forum.ecmwf.int/t/how-to-avoid-the-cds-cache-issue/905)), set `no_cache = true` in the `[selection]` section of your configuration file.
 * `no_cache`: (optional) Accepts `true` or `false`. When set to `true`, `weather-dl` automatically includes the `nocache` parameter in the CDS request payload to force downloading fresh data instead of retrieving cached data.
-
-**Expired CDS download URLs**:
-If a CDS download URL returns HTTP 403 or 404 (for example, an expired cached result), `weather-dl` automatically retries the request once with a new random 6-digit `nocache` value to get a fresh download URL, regardless of the `no_cache` setting. If that retry also returns HTTP 403 or 404, the request is retried with exponential backoff.
+* For CDS requests, each attempt replaces `nocache` with a new random 6-digit value when `no_cache = true` (leaving requests unchanged when `no_cache = false` or omitted), so initial fetches and retries bypass stale cached download URLs.
 
 ### MARS
 

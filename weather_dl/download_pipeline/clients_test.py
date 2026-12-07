@@ -15,10 +15,9 @@
 import unittest
 from unittest import mock
 
-from .clients import FakeClient, CdsClient, MarsClient, SplitCDSRequest
+from .clients import FakeClient, CdsClient, MarsClient
 from .config import Config
 from .manifest import Location, NoOpManifest
-from .util import StaleDownloadUrlError
 
 
 class MaxWorkersTest(unittest.TestCase):
@@ -35,65 +34,39 @@ class MaxWorkersTest(unittest.TestCase):
         self.assertEqual(FakeClient.num_requests_per_key("reanalysis-era5-some-data"), 1)
 
 
-class CdsClientStaleUrlRetryTest(unittest.TestCase):
+class CdsClientNoCacheTest(unittest.TestCase):
     def setUp(self):
         self.client = CdsClient(Config(kwargs={'api_url': 'https://cds.example', 'api_key': 'k'}))
         self.manifest = NoOpManifest(Location('noop://in-memory'))
 
     @mock.patch('weather_dl.download_pipeline.clients.CDSClientExtended')
-    def test_retries_once_with_numeric_nocache_on_stale_url(self, mock_cds_cls):
+    def test_does_not_add_nocache_when_not_configured(self, mock_cds_cls):
         mock_cds = mock_cds_cls.return_value
-        mock_cds.fetch.side_effect = [
-            {'href': 'https://cache/old.nc', 'size': 10},
-            {'href': 'https://cache/new.nc', 'size': 10},
-        ]
-        mock_cds.download.side_effect = [StaleDownloadUrlError('HTTP 403'), None]
+        mock_cds.fetch.return_value = {'href': 'https://cache/file.nc', 'size': 10}
+        selection = {'format': 'netcdf', 'date': ['2026-11-18']}
 
-        selection = {
-            'format': 'netcdf',
-            'date': ['2026-11-18'],
-            'variable': ['slope_of_sub_gridscale_orography'],
-        }
         with self.manifest.transact('test.cfg', 'reanalysis-era5-single-levels', selection, '/tmp/out.nc', 'u'):
             self.client.retrieve('reanalysis-era5-single-levels', selection, '/tmp/out.nc', self.manifest)
 
         self.assertNotIn('nocache', selection)
-        self.assertEqual(mock_cds.fetch.call_count, 2)
-        first_req = mock_cds.fetch.call_args_list[0].args[0]
-        second_req = mock_cds.fetch.call_args_list[1].args[0]
-        self.assertNotIn('nocache', first_req)
-        self.assertIn('nocache', second_req)
-        self.assertTrue(second_req['nocache'].isdigit())
-        self.assertEqual(len(second_req['nocache']), 6)
+        sent = mock_cds.fetch.call_args.args[0]
+        self.assertNotIn('nocache', sent)
 
+    @mock.patch('weather_dl.download_pipeline.clients.random.randint', side_effect=[111111, 222222])
     @mock.patch('weather_dl.download_pipeline.clients.CDSClientExtended')
-    def test_raises_runtime_error_when_nocache_retry_also_stale(self, mock_cds_cls):
+    def test_overrides_fixed_nocache_with_fresh_value_per_call(self, mock_cds_cls, mock_randint):
         mock_cds = mock_cds_cls.return_value
-        mock_cds.fetch.return_value = {'href': 'https://cache/dead.nc', 'size': 10}
-        mock_cds.download.side_effect = [
-            StaleDownloadUrlError('HTTP 403'),
-            StaleDownloadUrlError('HTTP 403'),
-        ]
+        mock_cds.fetch.return_value = {'href': 'https://cache/file.nc', 'size': 10}
+        selection = {'date': ['2026-11-18'], 'nocache': '123'}
 
-        selection = {'date': ['2026-11-18']}
-        with self.assertRaises(RuntimeError):
+        for _ in range(2):
             with self.manifest.transact('test.cfg', 'reanalysis-era5-single-levels', selection, '/tmp/out.nc', 'u'):
-                self.client.retrieve(
-                    'reanalysis-era5-single-levels',
-                    selection,
-                    '/tmp/out.nc',
-                    self.manifest,
-                )
-        self.assertEqual(mock_cds.fetch.call_count, 2)
+                self.client.retrieve('reanalysis-era5-single-levels', selection, '/tmp/out.nc', self.manifest)
 
-    @mock.patch('weather_dl.download_pipeline.clients.download_with_aria2')
-    @mock.patch('weather_dl.download_pipeline.clients.cds_api.Client')
-    def test_split_cds_download_does_not_retry_stale_url(self, mock_api_cls, mock_aria2):
-        mock_aria2.side_effect = StaleDownloadUrlError('HTTP 403')
-        splitter = SplitCDSRequest(url='https://cds.example', key='k')
-        with self.assertRaises(StaleDownloadUrlError):
-            splitter._download('https://cache/dead.nc', '/tmp/out.nc', 10)
-        mock_aria2.assert_called_once_with('https://cache/dead.nc', '/tmp/out.nc', raise_stale_url_error=True)
+        self.assertEqual(selection['nocache'], '123')
+        sent_tokens = [call.args[0]['nocache'] for call in mock_cds.fetch.call_args_list]
+        self.assertEqual(sent_tokens, ['111111', '222222'])
+        mock_randint.assert_called_with(100000, 999999)
 
 
 if __name__ == '__main__':
