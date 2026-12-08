@@ -15,6 +15,7 @@ import calendar
 import copy
 import dataclasses
 import itertools
+import random
 import typing as t
 
 Values = t.Union[t.List['Values'], t.Dict[str, 'Values'], bool, int, float, str]  # pytype: disable=not-supported-yet
@@ -129,5 +130,17 @@ def optimize_selection_partition(selection: t.Dict) -> t.Dict:
         del selection_['day']
         del selection_['month']
         del selection_['year']
+
+    if 'no_cache' in selection_:
+        no_cache = str(selection_['no_cache']).lower()
+        if no_cache not in ['true', 'false']:
+            raise ValueError("no_cache can only be true or false.")
+        if no_cache == 'true':
+            # To download fresh data instead of a cached result; use a new
+            # random token per attempt so initial fetches and Fetcher retries
+            # do not reuse the same expired cached URL.
+            # https://forum.ecmwf.int/t/how-to-avoid-the-cds-cache-issue/905
+            selection_['nocache'] = str(random.randint(100000, 999999))
+        del selection_['no_cache']
 
     return selection_

@@ -21,7 +21,6 @@ import io
 import json
 import logging
 import os
-import random
 import time
 import typing as t
 import warnings
@@ -137,14 +136,6 @@ class CdsClient(Client):
             error_callback=self.logger.error,
         )
         selection_ = optimize_selection_partition(selection)
-        if 'nocache' in selection_:
-            # Replace the fixed `nocache='123'` (from `no_cache=true` in parsers.py) with
-            # a fresh random value on every attempt so initial fetches and Fetcher retries
-            # do not reuse the same expired cached URL.
-            selection_ = {
-                **selection_,
-                'nocache': str(random.randint(100000, 999999)),
-            }
         with StdoutLogger(self.logger, level=logging.DEBUG):
             manifest.set_stage(Stage.FETCH)
             precise_fetch_start_time = (
