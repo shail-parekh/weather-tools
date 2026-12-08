@@ -132,34 +132,20 @@ class SelectionSyntaxTest(unittest.TestCase):
         self.assertNotIn('year', actual)
 
     @mock.patch('weather_dl.download_pipeline.config.random.randint', side_effect=[111111, 222222])
-    def test_no_cache_true_sets_fresh_random_nocache_per_call(self, mock_randint):
-        selection = {'date': ['2026-11-18'], 'no_cache': 'true'}
+    def test_nocache_sets_fresh_random_value_per_call(self, mock_randint):
+        selection = {'date': ['2026-11-18'], 'nocache': '123'}
 
         first = optimize_selection_partition(selection)
         second = optimize_selection_partition(selection)
 
-        self.assertEqual(selection['no_cache'], 'true')
-        self.assertNotIn('no_cache', first)
-        self.assertNotIn('no_cache', second)
+        self.assertEqual(selection['nocache'], '123')
         self.assertEqual(first['nocache'], '111111')
         self.assertEqual(second['nocache'], '222222')
         mock_randint.assert_called_with(100000, 999999)
 
-    @mock.patch('weather_dl.download_pipeline.config.random.randint', return_value=333333)
-    def test_no_cache_true_is_case_insensitive(self, mock_randint):
-        actual = optimize_selection_partition({'date': ['2026-11-18'], 'no_cache': 'True'})
-        self.assertNotIn('no_cache', actual)
-        self.assertEqual(actual['nocache'], '333333')
-        mock_randint.assert_called_once_with(100000, 999999)
-
-    def test_no_cache_false_strips_key_without_adding_nocache(self):
-        selection = {'date': ['2026-11-18'], 'no_cache': 'false'}
+    def test_without_nocache_does_not_add_nocache(self):
+        selection = {'date': ['2026-11-18']}
         actual = optimize_selection_partition(selection)
 
-        self.assertEqual(selection['no_cache'], 'false')
-        self.assertNotIn('no_cache', actual)
+        self.assertNotIn('nocache', selection)
         self.assertNotIn('nocache', actual)
-
-    def test_no_cache_invalid_raises_value_error(self):
-        with self.assertRaisesRegex(ValueError, 'no_cache can only be true or false.'):
-            optimize_selection_partition({'date': ['2026-11-18'], 'no_cache': 'abc'})
